@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Universo 3D — Panel de control</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: #02020a;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    color: #cfd8ff;
+  }
+
+  #cosmos { display: block; width: 100%; height: 100%; cursor: grab; }
+  #cosmos:active { cursor: grabbing; }
+
+  /* ---------- Título ---------- */
+  .hud {
+    position: fixed; top: 22px; left: 26px;
+    pointer-events: none; z-index: 10;
+  }
+  .hud h1 {
+    font-size: 20px; font-weight: 300;
+    letter-spacing: 8px; text-transform: uppercase;
+    text-shadow: 0 0 18px rgba(120,150,255,.7);
+  }
+  .hud p { margin-top: 4px; font-size: 11px; letter-spacing: 2px; opacity: .5; }
+
+  /* ---------- Panel de control ---------- */
+  .panel {
+    position: fixed; top: 22px; right: 22px;
+    width: 240px;
+    background: rgba(10, 14, 35, 0.72);
+    border: 1px solid rgba(110, 130, 255, 0.25);
+    border-radius: 14px;
+    backdrop-filter: blur(12px);
+    padding: 16px 18px;
+    z-index: 20;
+    transition: transform .3s ease, opacity .3s ease;
+  }
+  .panel.oculto { transform: translateX(110%); opacity: 0; pointer-events: none; }
+
+  .panel h2 {
+    font-size: 11px; font-weight: 600;
+    letter-spacing: 3px; text-transform: uppercase;
+    color: #8fa0ff; margin-bottom: 14px;
+  }
+  .grupo { margin-bottom: 14px; }
+  .grupo label.titulo {
+    display: flex; justify-content: space-between;
+    font-size: 11px; letter-spacing: 1px;
+    color: #aab4e8; margin-bottom: 6px;
+  }
+  .grupo label.titulo span.valor { color: #ffd9a0; font-variant-numeric: tabular-nums; }
+
+  input[type="range"] {
+    width: 100%; appearance: none; height: 4px;
+    background: rgba(120,140,255,.25); border-radius: 4px; outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    appearance: none; width: 14px; height: 14px; border-radius: 50%;
+    background: #ffd9a0; cursor: pointer;
+    box-shadow: 0 0 10px rgba(255,217,160,.8);
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 14px; height: 14px; border-radius: 50%; border: none;
+    background: #ffd9a0; cursor: pointer;
+  }
+
+  .fila-botones { display: flex; gap: 8px; }
+  button.ctrl {
+    flex: 1; padding: 7px 0;
+    background: rgba(110,130,255,.12);
+    border: 1px solid rgba(110,130,255,.3);
+    border-radius: 8px; color: #cfd8ff;
+    font-size: 11px; letter-spacing: 1px; cursor: pointer;
+    transition: background .2s;
+  }
+  button.ctrl:hover { background: rgba(110,130,255,.28); }
+  button.ctrl.activo { background: rgba(255,217,160,.2); border-color: rgba(255,217,160,.5); color: #ffd9a0; }
+
+  .check {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 11.5px; letter-spacing: .5px;
+    color: #aab4e8; cursor: pointer; user-select: none;
+    padding: 3px 0;
+  }
+  .check input { accent-color: #ffd9a0; cursor: pointer; }
+
+  select {
+    width: 100%; padding: 7px 8px;
+    background: rgba(10,14,35,.9);
+    border: 1px solid rgba(110,130,255,.3);
+    border-radius: 8px; color: #cfd8ff;
+    font-size: 12px; outline: none; cursor: pointer;
+  }
+
+  /* botón para mostrar/ocultar el panel */
+  .toggle-panel {
+    position: fixed; top: 22px; right: 22px; z-index: 21;
+    width: 34px; height: 34px;
+    background: rgba(10,14,35,.8);
+    border: 1px solid rgba(110,130,255,.35);
+    border-radius: 50%; color: #8fa0ff;
+    font-size: 15px; cursor: pointer;
+    display: none; align-items: center; justify-content: center;
+  }
+  .toggle-panel.visible { display: flex; }
+
+  /* ---------- Etiquetas de planetas ---------- */
+  .etiqueta {
+    position: fixed; transform: translate(-50%, -100%);
+    pointer-events: auto; cursor: pointer;
+    font-size: 11px; letter-spacing: 2px;
+    color: #dfe6ff; text-transform: uppercase;
+    text-shadow: 0 0 8px rgba(0,0,20,.9);
+    padding-bottom: 10px; z-index: 5;
+    transition: color .2s;
+    white-space: nowrap;
+  }
+  .etiqueta::after {
+    content: ''; position: absolute; left: 50%; bottom: 0;
+    width: 1px; height: 8px; background: rgba(170,190,255,.5);
+  }
+  .etiqueta:hover, .etiqueta.enfocado { color: #ffd9a0; }
+
+  /* ---------- Ficha de planeta ---------- */
+  .ficha {
+    position: fixed; bottom: 22px; left: 26px;
+    width: 270px;
+    background: rgba(10, 14, 35, 0.78);
+    border: 1px solid rgba(110, 130, 255, 0.25);
+    border-radius: 14px;
+    backdrop-filter: blur(12px);
+    padding: 16px 18px; z-index: 20;
+    transform: translateY(20px); opacity: 0;
+    pointer-events: none;
+    transition: all .35s ease;
+  }
+  .ficha.visible { transform: translateY(0); opacity: 1; pointer-events: auto; }
+  .ficha h3 {
+    font-size: 16px; font-weight: 500; letter-spacing: 3px;
+    text-transform: uppercase; color: #ffd9a0; margin-bottom: 2px;
+  }
+  .ficha .tipo { font-size: 10px; letter-spacing: 2px; color: #8fa0ff; text-transform: uppercase; margin-bottom: 10px; }
+  .ficha p.desc { font-size: 12px; line-height: 1.5; color: #b9c2ea; margin-bottom: 10px; }
+  .ficha .datos { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .ficha .dato { font-size: 10px; color: #7f8ac0; letter-spacing: .5px; }
+  .ficha .dato b { display: block; font-size: 12px; color: #dfe6ff; font-weight: 500; margin-top: 1px; }
+  .ficha .cerrar {
+    position: absolute; top: 10px; right: 12px;
+    background: none; border: none; color: #7f8ac0;
+    font-size: 15px; cursor: pointer;
+  }
+  .ficha .cerrar:hover { color: #fff; }
+
+  .controles-ayuda {
+    position: fixed; bottom: 18px; left: 50%;
+    transform: translateX(-50%);
+    color: #6b76a8; font-size: 10.5px; letter-spacing: 1.5px;
+    pointer-events: none; z-index: 4; text-align: center;
+  }
+
+  @media (max-width: 640px) {
+    .panel { width: 200px; padding: 12px 14px; }
+    .ficha { width: calc(100% - 44px); }
+    .controles-ayuda { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="hud">
+  <h1>Universo</h1>
+  <p>sistema estelar de Kepler-D</p>
+</div>
+
+<button class="toggle-panel" id="btnTogglePanel" title="Mostrar panel">⚙</button>
+
+<!-- ================= PANEL DE CONTROL ================= -->
+<div class="panel" id="panel">
+  <h2>⚙ Control de la simulación</h2>
+
+  <div class="grupo">
+    <label class="titulo">Velocidad orbital <span class="valor" id="valVel">1.0×</span></label>
+    <input type="range" id="slVel" min="0" max="8" step="0.1" value="1">
+  </div>
+
+  <div class="grupo">
+    <label class="titulo">Rotación de planetas <span class="valor" id="valRot">1.0×</span></label>
+    <input type="range" id="slRot" min="0" max="8" step="0.1" value="1">
+  </div>
+
+  <div class="grupo fila-botones">
+    <button class="ctrl" id="btnPausa">⏸ Pausar</button>
+    <button class="ctrl" id="btnReset">↺ Reiniciar</button>
+  </div>
+
+  <div class="grupo">
+    <label class="check"><input type="checkbox" id="chkEtiquetas" checked> Nombres de planetas</label>
+    <label class="check"><input type="checkbox" id="chkOrbitas" checked> Líneas de órbita</label>
+    <label class="check"><input type="checkbox" id="chkAsteroides" checked> Cinturón de asteroides</label>
+    <label class="check"><input type="checkbox" id="chkEstelas" checked> Cometa</label>
+  </div>
+
+  <div class="grupo">
+    <label class="titulo">Viajar a…</label>
+    <select id="selPlaneta">
+      <option value="-1">— Vista general —</option>
+    </select>
+  </div>
+
+  <button class="ctrl" id="btnOcultar" style="width:100%">Ocultar panel ›</button>
+</div>
+
+<!-- ================= FICHA DE PLANETA ================= -->
+<div class="ficha" id="ficha">
+  <button class="cerrar" id="btnCerrarFicha">✕</button>
+  <h3 id="fNombre">—</h3>
+  <div class="tipo" id="fTipo">—</div>
+  <p class="desc" id="fDesc">—</p>
+  <div class="datos">
+    <div class="dato">Distancia<b id="fDist">—</b></div>
+    <div class="dato">Radio<b id="fRadio">—</b></div>
+    <div class="dato">Año (órbita)<b id="fAnio">—</b></div>
+    <div class="dato">Lunas<b id="fLunas">—</b></div>
+  </div>
+</div>
+
+<div class="controles-ayuda">arrastra para girar · rueda para acercar · clic en un planeta para ver su ficha</div>
+
+<canvas id="cosmos"></canvas>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ============================================================
+//  UNIVERSO 3D PRO — texturas procedurales, panel y etiquetas
+// ============================================================
+
+const canvas = document.getElementById('cosmos');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x02020a, 0.0008);
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 5000);
+
+// ------------------------------------------------------------
+// Estado global controlado por el panel
+// ------------------------------------------------------------
+const estado = {
+  velOrbital: 1,
+  velRotacion: 1,
+  pausado: false,
+  etiquetas: true,
+  orbitas: true,
+  asteroides: true,
+  cometaOn: true,
+  enfoque: -1,          // índice del planeta enfocado, -1 = vista general
+};
+
+// ------------------------------------------------------------
+// Cámara orbital propia
+// ------------------------------------------------------------
+let camDist = 130, camTheta = 0.6, camPhi = 1.15;
+let targetDist = camDist, targetTheta = camTheta, targetPhi = camPhi;
+let dragging = false, lastX = 0, lastY = 0, movioDrag = false;
+let mouseX = 0, mouseY = 0;
+const objetivoCam = new THREE.Vector3(0, 0, 0);   // hacia dónde mira (suavizado)
+const objetivoDeseado = new THREE.Vector3(0, 0, 0);
+
+canvas.addEventListener('pointerdown', e => {
+  dragging = true; movioDrag = false; lastX = e.clientX; lastY = e.clientY;
+});
+window.addEventListener('pointerup', () => dragging = false);
+window.addEventListener('pointermove', e => {
+  mouseX = (e.clientX / window.innerWidth - 0.5);
+  mouseY = (e.clientY / window.innerHeight - 0.5);
+  if (!dragging) return;
+  const dx = e.clientX - lastX, dy = e.clientY - lastY;
+  if (Math.abs(dx) + Math.abs(dy) > 3) movioDrag = true;
+  targetTheta -= dx * 0.005;
+  targetPhi   -= dy * 0.005;
+  targetPhi = Math.max(0.12, Math.min(Math.PI - 0.12, targetPhi));
+  lastX = e.clientX; lastY = e.clientY;
+});
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  targetDist *= 1 + Math.sign(e.deltaY) * 0.08;
+  targetDist = Math.max(8, Math.min(600, targetDist));
+}, { passive: false });
+
+let pinchDist = null;
+canvas.addEventListener('touchmove', e => {
+  if (e.touches.length === 2) {
+    const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
+                         e.touches[0].clientY - e.touches[1].clientY);
+    if (pinchDist) {
+      targetDist *= pinchDist / d;
+      targetDist = Math.max(8, Math.min(600, targetDist));
+    }
+    pinchDist = d;
+  }
+}, { passive: true });
+canvas.addEventListener('touchend', () => pinchDist = null);
+
+// ------------------------------------------------------------
+// Utilidades de texturas procedurales
+// ------------------------------------------------------------
+function texturaParticula(colorCentro = 'rgba(255,255,255,1)') {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, colorCentro);
+  g.addColorStop(0.4, 'rgba(255,255,255,0.35)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+const texEstrella = texturaParticula();
+
+// ruido simple por manchas para dar rugosidad
+function manchas(ctx, w, h, n, color, rMin, rMax, alpha) {
+  for (let i = 0; i < n; i++) {
+    const x = Math.random() * w, y = Math.random() * h;
+    const r = rMin + Math.random() * (rMax - rMin);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, color.replace('A', (alpha * Math.random()).toFixed(2)));
+    g.addColorStop(1, color.replace('A', '0'));
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+// genera una textura de planeta según su tipo
+function texturaPlaneta(tipo) {
+  const w = 512, h = 256;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+
+  if (tipo === 'rocoso') {
+    ctx.fillStyle = '#8d8273'; ctx.fillRect(0, 0, w, h);
+    manchas(ctx, w, h, 260, 'rgba(60,52,44,A)', 3, 16, 0.55);   // cráteres oscuros
+    manchas(ctx, w, h, 160, 'rgba(200,190,170,A)', 2, 9, 0.4);  // brillos
+  }
+  else if (tipo === 'desierto') {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#d98e54'); g.addColorStop(0.5, '#c97b4e'); g.addColorStop(1, '#a85d3a');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    // dunas: bandas onduladas
+    for (let i = 0; i < 18; i++) {
+      ctx.strokeStyle = `rgba(120,60,30,${0.08 + Math.random() * 0.1})`;
+      ctx.lineWidth = 4 + Math.random() * 10;
+      ctx.beginPath();
+      const y0 = Math.random() * h;
+      ctx.moveTo(0, y0);
+      for (let x = 0; x <= w; x += 32)
+        ctx.lineTo(x, y0 + Math.sin(x * 0.03 + i) * 12);
+      ctx.stroke();
+    }
+    manchas(ctx, w, h, 100, 'rgba(255,210,160,A)', 4, 14, 0.25);
+  }
+  else if (tipo === 'oceanico') {
+    ctx.fillStyle = '#2b5fa8'; ctx.fillRect(0, 0, w, h);
+    manchas(ctx, w, h, 40, 'rgba(20,40,90,A)', 20, 60, 0.4);    // profundidades
+    // continentes: blobs verdes irregulares
+    for (let i = 0; i < 9; i++) {
+      const cx = Math.random() * w, cy = h * 0.2 + Math.random() * h * 0.6;
+      ctx.fillStyle = `rgba(${70 + Math.random()*40|0},${120 + Math.random()*40|0},60,0.9)`;
+      ctx.beginPath();
+      const lados = 8 + Math.random() * 6 | 0;
+      for (let j = 0; j <= lados; j++) {
+        const a = (j / lados) * Math.PI * 2;
+        const r = 18 + Math.random() * 34;
+        const x = cx + Math.cos(a) * r * (0.6 + Math.random() * 0.8);
+        const y = cy + Math.sin(a) * r * (0.4 + Math.random() * 0.6);
+        j === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      ctx.closePath(); ctx.fill();
+    }
+    manchas(ctx, w, h, 60, 'rgba(255,255,255,A)', 10, 36, 0.5); // nubes
+    // polos
+    ctx.fillStyle = 'rgba(240,248,255,0.85)';
+    ctx.fillRect(0, 0, w, 14); ctx.fillRect(0, h - 14, w, 14);
+  }
+  else if (tipo === 'rojo') {
+    ctx.fillStyle = '#a8472f'; ctx.fillRect(0, 0, w, h);
+    manchas(ctx, w, h, 220, 'rgba(70,25,15,A)', 3, 18, 0.5);
+    manchas(ctx, w, h, 120, 'rgba(230,140,90,A)', 4, 16, 0.35);
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';                    // casquete polar
+    ctx.fillRect(0, 0, w, 10); ctx.fillRect(0, h - 8, w, 8);
+  }
+  else if (tipo === 'gigante') {
+    // bandas horizontales tipo Júpiter
+    const tonos = ['#c9a06a', '#b8895a', '#e0c39a', '#a87850', '#d9b584', '#c08e60'];
+    let y = 0;
+    while (y < h) {
+      const grosor = 10 + Math.random() * 26;
+      ctx.fillStyle = tonos[Math.random() * tonos.length | 0];
+      ctx.fillRect(0, y, w, grosor);
+      y += grosor;
+    }
+    // turbulencias dentro de las bandas
+    manchas(ctx, w, h, 200, 'rgba(255,240,210,A)', 3, 14, 0.3);
+    manchas(ctx, w, h, 160, 'rgba(120,80,40,A)', 3, 12, 0.3);
+    // gran mancha (tormenta)
+    const gx = w * 0.68, gy = h * 0.6;
+    const gm = ctx.createRadialGradient(gx, gy, 2, gx, gy, 26);
+    gm.addColorStop(0, 'rgba(200,80,50,0.95)');
+    gm.addColorStop(1, 'rgba(200,80,50,0)');
+    ctx.fillStyle = gm;
+    ctx.save(); ctx.translate(gx, gy); ctx.scale(1.6, 1); ctx.translate(-gx, -gy);
+    ctx.beginPath(); ctx.arc(gx, gy, 26, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  else if (tipo === 'helado') {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#9fe0db'); g.addColorStop(0.5, '#7fd4cf'); g.addColorStop(1, '#5fb8b8');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 12; i++) {                               // vetas suaves
+      ctx.fillStyle = `rgba(255,255,255,${0.08 + Math.random() * 0.12})`;
+      const y0 = Math.random() * h;
+      ctx.fillRect(0, y0, w, 3 + Math.random() * 8);
+    }
+    manchas(ctx, w, h, 70, 'rgba(40,110,120,A)', 5, 20, 0.3);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  return tex;
+}
+
+// textura de anillos con franjas concéntricas
+function texturaAnillo() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 16;
+  const ctx = c.getContext('2d');
+  for (let x = 0; x < 256; x++) {
+    const a = Math.random() * 0.5 + Math.abs(Math.sin(x * 0.12)) * 0.5;
+    ctx.fillStyle = `rgba(221,208,184,${(a * 0.7).toFixed(2)})`;
+    ctx.fillRect(x, 0, 1, 16);
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+// ============================================================
+// 1) FONDO: estrellas
+// ============================================================
+function crearEstrellas(cantidad, radio) {
+  const pos = new Float32Array(cantidad * 3);
+  const col = new Float32Array(cantidad * 3);
+  const paleta = [new THREE.Color(0xffffff), new THREE.Color(0xaec6ff),
+                  new THREE.Color(0xffe9c4), new THREE.Color(0xffb3a7)];
+  for (let i = 0; i < cantidad; i++) {
+    const u = Math.random(), v = Math.random();
+    const theta = 2 * Math.PI * u, phi = Math.acos(2 * v - 1);
+    const r = radio * (0.5 + 0.5 * Math.cbrt(Math.random()));
+    pos[i*3]   = r * Math.sin(phi) * Math.cos(theta);
+    pos[i*3+1] = r * Math.cos(phi);
+    pos[i*3+2] = r * Math.sin(phi) * Math.sin(theta);
+    const c = paleta[Math.random() * paleta.length | 0];
+    const b = 0.6 + Math.random() * 0.4;
+    col[i*3] = c.r*b; col[i*3+1] = c.g*b; col[i*3+2] = c.b*b;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return new THREE.Points(geo, new THREE.PointsMaterial({
+    size: 2.2, map: texEstrella, vertexColors: true, transparent: true,
+    depthWrite: false, blending: THREE.AdditiveBlending
+  }));
+}
+const estrellas = crearEstrellas(6000, 1600);
+scene.add(estrellas);
+
+// ============================================================
+// 2) GALAXIA espiral lejana
+// ============================================================
+function crearGalaxia() {
+  const N = 20000, brazos = 4, radioMax = 320;
+  const pos = new Float32Array(N*3), col = new Float32Array(N*3);
+  const cNucleo = new THREE.Color(0xffd9a0), cBorde = new THREE.Color(0x4a6cff), cRosa = new THREE.Color(0xc468ff);
+  for (let i = 0; i < N; i++) {
+    const r = Math.pow(Math.random(), 1.6) * radioMax;
+    const angulo = (i % brazos) / brazos * Math.PI * 2 + r * 0.018;
+    const disp = (1 - r/radioMax) * 6 + 2;
+    pos[i*3]   = Math.cos(angulo)*r + (Math.random()-.5)*disp*3;
+    pos[i*3+1] = (Math.random()-.5)*disp*(1-r/radioMax)*4;
+    pos[i*3+2] = Math.sin(angulo)*r + (Math.random()-.5)*disp*3;
+    const c = cNucleo.clone().lerp(Math.random() > 0.85 ? cRosa : cBorde, r/radioMax);
+    col[i*3]=c.r; col[i*3+1]=c.g; col[i*3+2]=c.b;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return new THREE.Points(geo, new THREE.PointsMaterial({
+    size: 1.6, map: texEstrella, vertexColors: true, transparent: true,
+    opacity: .9, depthWrite: false, blending: THREE.AdditiveBlending
+  }));
+}
+const galaxia = crearGalaxia();
+galaxia.position.set(-500, -100, -650);
+galaxia.rotation.x = 0.5;
+scene.add(galaxia);
+
+// ============================================================
+// 3) SOL
+// ============================================================
+function halo(escala, opacidad, color) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: texturaParticula(color), transparent: true, opacity: opacidad,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  }));
+  s.scale.set(escala, escala, 1);
+  return s;
+}
+
+// textura granulada del sol
+const solCanvas = document.createElement('canvas');
+solCanvas.width = 256; solCanvas.height = 128;
+{
+  const ctx = solCanvas.getContext('2d');
+  ctx.fillStyle = '#ffb838'; ctx.fillRect(0,0,256,128);
+  manchas(ctx, 256, 128, 200, 'rgba(255,240,160,A)', 2, 8, 0.6);
+  manchas(ctx, 256, 128, 80, 'rgba(200,80,20,A)', 2, 6, 0.5);
+}
+const sol = new THREE.Mesh(
+  new THREE.SphereGeometry(8, 48, 48),
+  new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(solCanvas) })
+);
+sol.add(halo(40, .9, 'rgba(255,200,90,1)'));
+sol.add(halo(85, .45, 'rgba(255,150,60,1)'));
+sol.add(halo(160, .16, 'rgba(255,120,80,1)'));
+scene.add(sol);
+
+scene.add(new THREE.PointLight(0xffd9a0, 2.4, 1500, 1.5));
+scene.add(new THREE.AmbientLight(0x223, 0.7));
+
+// ============================================================
+// 4) PLANETAS con texturas, atmósferas, lunas y anillos
+// ============================================================
+const datosPlanetas = [
+  { nombre: 'Vulcano', tipo: 'rocoso',   radio: 1.7, dist: 22,  vel: .55, lunas: 0,
+    desc: 'Un mundo abrasado y lleno de cráteres, tan cerca de su estrella que su superficie alcanza temperaturas de fundir plomo.' },
+  { nombre: 'Arenis',  tipo: 'desierto', radio: 2.6, dist: 36,  vel: .38, lunas: 0,
+    desc: 'Dunas infinitas barridas por tormentas de arena que duran décadas. Sus atardeceres naranjas son legendarios.' },
+  { nombre: 'Talasa',  tipo: 'oceanico', radio: 2.9, dist: 52,  vel: .27, lunas: 1, atmosfera: 0x6ab8ff,
+    desc: 'Cubierto en un 80% por océanos templados, con continentes verdes y casquetes polares. El candidato perfecto para la vida.' },
+  { nombre: 'Karmín',  tipo: 'rojo',     radio: 2.2, dist: 68,  vel: .21, lunas: 2, atmosfera: 0xff8866,
+    desc: 'El planeta oxidado. Su fina atmósfera tiñe el cielo de rosa y conserva los cañones más profundos del sistema.' },
+  { nombre: 'Coloso',  tipo: 'gigante',  radio: 5.8, dist: 100, vel: .13, lunas: 4, anillo: true,
+    desc: 'Un gigante gaseoso con bandas de nubes turbulentas y una tormenta anticiclónica más grande que tres Talasas juntas.' },
+  { nombre: 'Bóreas',  tipo: 'helado',   radio: 4.2, dist: 132, vel: .09, lunas: 2, anillo: true, atmosfera: 0xaef0ec,
+    desc: 'El guardián helado del borde exterior. Sus anillos de hielo brillan como un faro azul pálido en la oscuridad.' },
+];
+
+const texAnillo = texturaAnillo();
+const planetas = [];
+
+datosPlanetas.forEach((d, idx) => {
+  const pivote = new THREE.Object3D();
+  pivote.rotation.y = Math.random() * Math.PI * 2;
+  pivote.rotation.x = (Math.random() - .5) * 0.1;
+  scene.add(pivote);
+
+  const planeta = new THREE.Mesh(
+    new THREE.SphereGeometry(d.radio, 48, 48),
+    new THREE.MeshStandardMaterial({
+      map: texturaPlaneta(d.tipo), roughness: .85, metalness: .05
+    })
+  );
+  planeta.position.x = d.dist;
+  planeta.rotation.z = (Math.random() - .5) * 0.4;   // inclinación del eje
+  planeta.userData.indice = idx;
+  pivote.add(planeta);
+
+  // atmósfera: esfera ligeramente mayor, aditiva
+  if (d.atmosfera) {
+    const atm = new THREE.Mesh(
+      new THREE.SphereGeometry(d.radio * 1.12, 32, 32),
+      new THREE.MeshBasicMaterial({
+        color: d.atmosfera, transparent: true, opacity: 0.13,
+        blending: THREE.AdditiveBlending, side: THREE.BackSide, depthWrite: false
+      })
+    );
+    planeta.add(atm);
+  }
+
+  // anillos
+  if (d.anillo) {
+    const geoAnillo = new THREE.RingGeometry(d.radio * 1.5, d.radio * 2.6, 96);
+    // remapear UV para que la textura siga el radio
+    const posAttr = geoAnillo.attributes.position;
+    const uv = geoAnillo.attributes.uv;
+    const v3 = new THREE.Vector3();
+    for (let i = 0; i < posAttr.count; i++) {
+      v3.fromBufferAttribute(posAttr, i);
+      const t = (v3.length() - d.radio * 1.5) / (d.radio * 1.1);
+      uv.setXY(i, t, 0.5);
+    }
+    const anillo = new THREE.Mesh(geoAnillo, new THREE.MeshBasicMaterial({
+      map: texAnillo, side: THREE.DoubleSide, transparent: true, depthWrite: false
+    }));
+    anillo.rotation.x = Math.PI / 2.4;
+    planeta.add(anillo);
+  }
+
+  // lunas
+  d._lunas = [];
+  for (let i = 0; i < d.lunas; i++) {
+    const pivLuna = new THREE.Object3D();
+    pivLuna.rotation.y = Math.random() * Math.PI * 2;
+    pivLuna.rotation.x = (Math.random() - .5) * 0.6;
+    planeta.add(pivLuna);
+    const luna = new THREE.Mesh(
+      new THREE.SphereGeometry(0.35 + Math.random() * 0.4, 16, 16),
+      new THREE.MeshStandardMaterial({ color: 0xb5b5b5, roughness: 1, map: texturaPlaneta('rocoso') })
+    );
+    luna.position.x = d.radio + 2 + i * 1.8;
+    pivLuna.add(luna);
+    d._lunas.push({ piv: pivLuna, vel: 0.02 + Math.random() * 0.04 });
+  }
+
+  // órbita
+  const puntos = [];
+  for (let i = 0; i <= 160; i++) {
+    const a = (i / 160) * Math.PI * 2;
+    puntos.push(new THREE.Vector3(Math.cos(a) * d.dist, 0, Math.sin(a) * d.dist));
+  }
+  const orbita = new THREE.LineLoop(
+    new THREE.BufferGeometry().setFromPoints(puntos),
+    new THREE.LineBasicMaterial({ color: 0x4455aa, transparent: true, opacity: .22 })
+  );
+  pivote.add(orbita);
+
+  planetas.push({ ...d, pivote, planeta, orbita });
+});
+
+// ============================================================
+// 5) CINTURÓN DE ASTEROIDES (entre Karmín y Coloso)
+// ============================================================
+const cinturon = (() => {
+  const N = 2200;
+  const pos = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = 78 + Math.random() * 12 + Math.sin(a * 7) * 1.5;
+    pos[i*3]   = Math.cos(a) * r;
+    pos[i*3+1] = (Math.random() - .5) * 3;
+    pos[i*3+2] = Math.sin(a) * r;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({
+    size: 0.9, color: 0x9a8f80, map: texEstrella,
+    transparent: true, opacity: .8, depthWrite: false
+  }));
+  scene.add(pts);
+  return pts;
+})();
+
+// ============================================================
+// 6) COMETA con cola
+// ============================================================
+const cometa = new THREE.Mesh(
+  new THREE.SphereGeometry(1, 16, 16),
+  new THREE.MeshBasicMaterial({ color: 0xcfffff })
+);
+cometa.add(halo(14, .8, 'rgba(180,255,255,1)'));
+scene.add(cometa);
+
+const COLA = 130;
+const colaPos = new Float32Array(COLA * 3);
+const colaGeo = new THREE.BufferGeometry();
+colaGeo.setAttribute('position', new THREE.BufferAttribute(colaPos, 3));
+const cola = new THREE.Points(colaGeo, new THREE.PointsMaterial({
+  size: 3.5, map: texEstrella, color: 0x9fe8ff, transparent: true,
+  opacity: .6, depthWrite: false, blending: THREE.AdditiveBlending
+}));
+scene.add(cola);
+const historialCometa = [];
+
+// ============================================================
+// 7) ETIQUETAS HTML sobre los planetas
+// ============================================================
+const etiquetas = planetas.map((p, idx) => {
+  const div = document.createElement('div');
+  div.className = 'etiqueta';
+  div.textContent = p.nombre;
+  div.addEventListener('click', () => enfocarPlaneta(idx));
+  document.body.appendChild(div);
+  return div;
+});
+const etiquetaSol = (() => {
+  const div = document.createElement('div');
+  div.className = 'etiqueta';
+  div.textContent = '☀ Kepler-D';
+  div.addEventListener('click', () => enfocarPlaneta(-1));
+  document.body.appendChild(div);
+  return div;
+})();
+
+const vProy = new THREE.Vector3();
+function actualizarEtiquetas() {
+  const visibles = estado.etiquetas;
+  const colocar = (obj, div, offsetY) => {
+    obj.getWorldPosition(vProy);
+    vProy.y += offsetY;
+    vProy.project(camera);
+    const detras = vProy.z > 1;
+    if (!visibles || detras) { div.style.display = 'none'; return; }
+    div.style.display = 'block';
+    div.style.left = ((vProy.x * .5 + .5) * window.innerWidth) + 'px';
+    div.style.top  = ((-vProy.y * .5 + .5) * window.innerHeight) + 'px';
+  };
+  planetas.forEach((p, i) => colocar(p.planeta, etiquetas[i], p.radio + 1.5));
+  colocar(sol, etiquetaSol, 11);
+}
+
+// ============================================================
+// 8) FICHA + ENFOQUE de planeta
+// ============================================================
+const ficha = document.getElementById('ficha');
+const selPlaneta = document.getElementById('selPlaneta');
+
+const tiposBonitos = {
+  rocoso: 'Planeta rocoso', desierto: 'Planeta desértico', oceanico: 'Mundo oceánico',
+  rojo: 'Planeta rojo', gigante: 'Gigante gaseoso', helado: 'Gigante helado'
+};
+
+planetas.forEach((p, i) => {
+  const opt = document.createElement('option');
+  opt.value = i; opt.textContent = p.nombre;
+  selPlaneta.appendChild(opt);
+});
+
+function enfocarPlaneta(idx) {
+  estado.enfoque = idx;
+  selPlaneta.value = idx;
+  etiquetas.forEach((e, i) => e.classList.toggle('enfocado', i === idx));
+
+  if (idx === -1) {
+    ficha.classList.remove('visible');
+    targetDist = 130;
+    return;
+  }
+  const p = planetas[idx];
+  targetDist = Math.max(p.radio * 6, 12);
+
+  document.getElementById('fNombre').textContent = p.nombre;
+  document.getElementById('fTipo').textContent = tiposBonitos[p.tipo];
+  document.getElementById('fDesc').textContent = p.desc;
+  document.getElementById('fDist').textContent = p.dist + ' UA·sim';
+  document.getElementById('fRadio').textContent = p.radio.toFixed(1) + ' R⊕·sim';
+  document.getElementById('fAnio').textContent = (1 / p.vel).toFixed(1) + ' años·sim';
+  document.getElementById('fLunas').textContent = p.lunas;
+  ficha.classList.add('visible');
+}
+
+document.getElementById('btnCerrarFicha').addEventListener('click', () => enfocarPlaneta(-1));
+selPlaneta.addEventListener('change', e => enfocarPlaneta(parseInt(e.target.value)));
+
+// clic directo sobre un planeta (raycaster)
+const raycaster = new THREE.Raycaster();
+const ratonNDC = new THREE.Vector2();
+canvas.addEventListener('click', e => {
+  if (movioDrag) return;   // si estaba arrastrando, no es un clic
+  ratonNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+  ratonNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(ratonNDC, camera);
+  const hits = raycaster.intersectObjects(planetas.map(p => p.planeta));
+  if (hits.length) enfocarPlaneta(hits[0].object.userData.indice);
+});
+
+// ============================================================
+// 9) PANEL DE CONTROL — eventos
+// ============================================================
+const slVel = document.getElementById('slVel');
+const slRot = document.getElementById('slRot');
+const valVel = document.getElementById('valVel');
+const valRot = document.getElementById('valRot');
+const btnPausa = document.getElementById('btnPausa');
+
+slVel.addEventListener('input', () => {
+  estado.velOrbital = parseFloat(slVel.value);
+  valVel.textContent = estado.velOrbital.toFixed(1) + '×';
+});
+slRot.addEventListener('input', () => {
+  estado.velRotacion = parseFloat(slRot.value);
+  valRot.textContent = estado.velRotacion.toFixed(1) + '×';
+});
+
+btnPausa.addEventListener('click', () => {
+  estado.pausado = !estado.pausado;
+  btnPausa.textContent = estado.pausado ? '▶ Reanudar' : '⏸ Pausar';
+  btnPausa.classList.toggle('activo', estado.pausado);
+});
+
+document.getElementById('btnReset').addEventListener('click', () => {
+  slVel.value = 1; slRot.value = 1;
+  estado.velOrbital = 1; estado.velRotacion = 1;
+  valVel.textContent = '1.0×'; valRot.textContent = '1.0×';
+  estado.pausado = false;
+  btnPausa.textContent = '⏸ Pausar';
+  btnPausa.classList.remove('activo');
+  targetTheta = 0.6; targetPhi = 1.15;
+  enfocarPlaneta(-1);
+});
+
+document.getElementById('chkEtiquetas').addEventListener('change', e => estado.etiquetas = e.target.checked);
+document.getElementById('chkOrbitas').addEventListener('change', e => {
+  estado.orbitas = e.target.checked;
+  planetas.forEach(p => p.orbita.visible = estado.orbitas);
+});
+document.getElementById('chkAsteroides').addEventListener('change', e => {
+  estado.asteroides = e.target.checked;
+  cinturon.visible = estado.asteroides;
+});
+document.getElementById('chkEstelas').addEventListener('change', e => {
+  estado.cometaOn = e.target.checked;
+  cometa.visible = cola.visible = estado.cometaOn;
+});
+
+const panel = document.getElementById('panel');
+const btnTogglePanel = document.getElementById('btnTogglePanel');
+document.getElementById('btnOcultar').addEventListener('click', () => {
+  panel.classList.add('oculto');
+  btnTogglePanel.classList.add('visible');
+});
+btnTogglePanel.addEventListener('click', () => {
+  panel.classList.remove('oculto');
+  btnTogglePanel.classList.remove('visible');
+});
+
+// ============================================================
+//  BUCLE DE ANIMACIÓN
+// ============================================================
+const reloj = new THREE.Clock();
+const movReducido = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let tCometa = 0;
+
+function animar() {
+  requestAnimationFrame(animar);
+  const dt = Math.min(reloj.getDelta(), 0.05);
+  const t = reloj.elapsedTime;
+  const base = movReducido ? 0.2 : 1;
+  const fOrb = estado.pausado ? 0 : estado.velOrbital * base;
+  const fRot = estado.pausado ? 0 : estado.velRotacion * base;
+
+  // planetas
+  planetas.forEach(p => {
+    p.pivote.rotation.y += p.vel * 0.12 * dt * fOrb;
+    p.planeta.rotation.y += 0.6 * dt * fRot;
+    p._lunas.forEach(l => l.piv.rotation.y += l.vel * 60 * dt * fOrb);
+  });
+
+  // sol palpitante + rotación lenta
+  const pulso = 1 + Math.sin(t * 2) * 0.03;
+  sol.scale.set(pulso, pulso, pulso);
+  sol.rotation.y += 0.05 * dt * fRot;
+
+  // cinturón girando
+  cinturon.rotation.y += 0.01 * dt * fOrb * 5;
+
+  // fondo
+  galaxia.rotation.y += 0.02 * dt * base;
+  estrellas.rotation.y += 0.003 * dt * base;
+
+  // cometa (su tiempo propio respeta la pausa)
+  if (estado.cometaOn) {
+    tCometa += dt * fOrb;
+    const a = tCometa * 0.25;
+    cometa.position.set(Math.cos(a) * 170, Math.sin(a * 1.7) * 45, Math.sin(a) * 100);
+    historialCometa.unshift(cometa.position.clone());
+    if (historialCometa.length > COLA) historialCometa.pop();
+    for (let i = 0; i < COLA; i++) {
+      const p = historialCometa[i] || cometa.position;
+      colaPos[i*3] = p.x; colaPos[i*3+1] = p.y; colaPos[i*3+2] = p.z;
+    }
+    colaGeo.attributes.position.needsUpdate = true;
+  }
+
+  // objetivo de cámara: planeta enfocado o centro
+  if (estado.enfoque >= 0) {
+    planetas[estado.enfoque].planeta.getWorldPosition(objetivoDeseado);
+  } else {
+    objetivoDeseado.set(0, 0, 0);
+  }
+  objetivoCam.lerp(objetivoDeseado, 0.06);
+
+  // cámara suavizada
+  camTheta += (targetTheta - camTheta) * 0.05;
+  camPhi   += (targetPhi   - camPhi)   * 0.05;
+  camDist  += (targetDist  - camDist)  * 0.06;
+  const derivaT = camTheta + mouseX * 0.12 + (movReducido ? 0 : t * 0.008);
+  const derivaP = camPhi + mouseY * 0.08;
+  camera.position.set(
+    objetivoCam.x + camDist * Math.sin(derivaP) * Math.cos(derivaT),
+    objetivoCam.y + camDist * Math.cos(derivaP),
+    objetivoCam.z + camDist * Math.sin(derivaP) * Math.sin(derivaT)
+  );
+  camera.lookAt(objetivoCam);
+
+  actualizarEtiquetas();
+  renderer.render(scene, camera);
+}
+animar();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
